@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
@@ -85,8 +85,9 @@ class VizoraConfig:
     provider: str = DEFAULT_PROVIDER
     model: str = DEFAULT_GEMINI_MODEL
     api_key: str = field(default="", repr=False)
+    require_api_key: InitVar[bool] = True
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, require_api_key: bool) -> None:
         normalized_provider = (self.provider or "").strip().lower()
         if normalized_provider not in PROVIDER_API_KEY_ENV_VARS:
             supported = ", ".join(sorted(PROVIDER_API_KEY_ENV_VARS))
@@ -99,11 +100,22 @@ class VizoraConfig:
             raise ConfigurationError("Model name must be a non-empty string.")
 
         env_var = PROVIDER_API_KEY_ENV_VARS[normalized_provider]
-        validated_key = validate_api_key(self.api_key, env_var_name=env_var)
+        if require_api_key:
+            validated_key = validate_api_key(self.api_key, env_var_name=env_var)
+        else:
+            try:
+                validated_key = validate_api_key(self.api_key, env_var_name=env_var)
+            except ConfigurationError:
+                validated_key = ""
 
         object.__setattr__(self, "provider", normalized_provider)
         object.__setattr__(self, "model", normalized_model)
         object.__setattr__(self, "api_key", validated_key)
+
+    @property
+    def has_api_key(self) -> bool:
+        """Return True when a non-empty, non-placeholder API key is configured."""
+        return bool(self.api_key)
 
     @classmethod
     def from_env(
@@ -112,6 +124,7 @@ class VizoraConfig:
         model: str | None = None,
         api_key: str | None = None,
         env_path: str | Path | None = None,
+        require_api_key: bool = True,
     ) -> VizoraConfig:
         """Create a validated configuration from arguments, `.env`, and OS environment.
 
@@ -148,4 +161,5 @@ class VizoraConfig:
             provider=normalized_provider,
             model=resolved_model,
             api_key=resolved_key or "",
+            require_api_key=require_api_key,
         )

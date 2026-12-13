@@ -149,3 +149,40 @@ def test_google_provider_rejects_empty_response() -> None:
 def test_provider_registry_contains_google_provider() -> None:
     assert "google" in PROVIDER_REGISTRY
     assert issubclass(PROVIDER_REGISTRY["google"], BaseLLMProvider)
+
+
+def test_vizora_from_env_loads_credentials_from_dotenv(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "GEMINI_API_KEY=dotenv-valid-key\nGEMINI_MODEL=gemini-4-hydrogen\n",
+        encoding="utf-8",
+    )
+
+    ai = Vizora.from_env(env_path=env_file)
+
+    assert ai.has_credentials is True
+    assert ai.provider_name == "google"
+    assert ai.model == "gemini-4-hydrogen"
+    assert "dotenv-valid-key" not in repr(ai)
+
+
+def test_vizora_without_credentials_defers_validation_until_ai_call(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("VIZORA_PROVIDER", raising=False)
+
+    ai = Vizora()
+
+    assert ai.has_credentials is False
+    assert ai.provider_name == "google"
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        ai.generate_text("Hello")
+    assert "GEMINI_API_KEY" in str(exc_info.value)
+
+    with pytest.raises(ConfigurationError):
+        ai.validate_connection()

@@ -9,6 +9,10 @@ class ConfigurationError(VizoraError):
     """Raised when required configuration or credentials are missing or invalid."""
 
 
+class DatasetError(VizoraError):
+    """Raised when dataset input is missing, invalid, or cannot be analyzed."""
+
+
 class ProviderError(VizoraError):
     """Base exception for errors originating from an LLM provider."""
 
