@@ -7,6 +7,13 @@ from typing import Any
 
 import pandas as pd
 
+from vizora.chart_prompts import SUPPORTED_CHART_TYPES, build_chart_generation_prompt
+from vizora.charts import (
+    ChartSpec,
+    generate_chart_code,
+    parse_chart_spec_response,
+    validate_chart_spec,
+)
 from vizora.config import DEFAULT_PROVIDER, VizoraConfig
 from vizora.dataset import (
     DEFAULT_LLM_MAX_CATEGORIES,
@@ -14,7 +21,8 @@ from vizora.dataset import (
     DatasetProfile,
     analyze_dataframe,
 )
-from vizora.exceptions import DatasetError
+from vizora.exceptions import ChartSpecificationError, DatasetError
+from vizora.execution import ChartResult
 from vizora.providers import BaseLLMProvider, create_provider
 
 
@@ -156,6 +164,44 @@ class Vizora:
     def validate_connection(self) -> bool:
         """Verify connectivity and authentication with the active provider."""
         return self._ensure_provider().validate_connection()
+
+    def ai_chart(
+        self,
+        prompt: str,
+        *,
+        render: bool = True,
+        max_columns: int = DEFAULT_LLM_MAX_COLUMNS,
+        max_categories: int = DEFAULT_LLM_MAX_CATEGORIES,
+    ) -> ChartResult:
+        """Generate a validated chart specification, plotting code, and renderable ChartResult."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ChartSpecificationError("Chart request prompt must be a non-empty string.")
+        if self._dataset is None or self._dataset_profile is None:
+            raise DatasetError(
+                "No dataset is currently loaded. Call load_data(df) first."
+            )
+
+        provider = self._ensure_provider()
+        llm_prompt = build_chart_generation_prompt(
+            user_request=prompt,
+            profile=self._dataset_profile,
+            max_columns=max_columns,
+            max_categories=max_categories,
+        )
+        raw_response = provider.generate_text(llm_prompt)
+        raw_spec = parse_chart_spec_response(raw_response)
+        spec = validate_chart_spec(raw_spec, self._dataset_profile, self._dataset)
+        code = generate_chart_code(spec, self._dataset_profile)
+
+        result = ChartResult(
+            spec=spec,
+            code=code,
+            df=self._dataset,
+            profile=self._dataset_profile,
+        )
+        if render:
+            result.render()
+        return result
 
     def __repr__(self) -> str:
         return f"Vizora(provider={self.provider_name!r}, model={self.model!r})"

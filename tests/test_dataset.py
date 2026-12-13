@@ -427,3 +427,57 @@ def test_adversarial_collision_with_disambiguated_column_name() -> None:
     assert len(profile.numerical_summaries) == 3
     assert profile.get_column("x [col 0]").position == 2
     assert json.loads(profile.to_json())
+
+
+def test_load_data_output_is_compact_and_separates_detailed_stats() -> None:
+    ai, mock_generate = _make_mocked_vizora()
+    df = pd.DataFrame(
+        {
+            "pm25": [10.0, 20.0, np.nan, 10.0],
+            "station<tag>": ["North", "South", "North", "North"],
+        }
+    )
+    # Add a duplicate row so duplicate count is non-zero
+    df = pd.concat([df, df.iloc[[0]]], ignore_index=True)
+
+    profile = ai.load_data(df)
+    text_output = repr(profile)
+    html_output = profile._repr_html_()
+
+    mock_generate.assert_not_called()
+    assert str(profile) == text_output
+
+    # Text fallback checks
+    assert "Dataset loaded (5 rows x 2 columns)" in text_output
+    assert "Total missing values: 1" in text_output
+    assert "Duplicate rows: 2" in text_output
+    assert "pm25 (float64): missing=1" in text_output
+    assert "station<tag> (object): missing=0" in text_output
+    assert "numerical_summaries" not in text_output
+    assert "q25=" not in text_output
+    assert "value_counts" not in text_output
+
+    # HTML representation checks
+    assert "Dataset loaded" in html_output
+    assert "5 rows" in html_output
+    assert "2 columns" in html_output
+    assert "station&lt;tag&gt;" in html_output
+    assert "pm25" in html_output
+    assert "float64" in html_output
+    assert "numerical_summaries" not in html_output
+    assert "categorical_summaries" not in html_output
+
+    # Detailed info remains accessible via existing methods and properties
+    assert profile.numerical_summaries["pm25"].mean == pytest.approx(12.5)
+    assert ai.get_dataset_summary()["dimensions"]["rows"] == 5
+    assert "pm25" in ai.get_llm_context()
+
+
+def test_empty_column_dataframe_compact_overview() -> None:
+    profile = analyze_dataframe(pd.DataFrame())
+    text_output = str(profile)
+    html_output = profile._repr_html_()
+
+    assert "0 rows x 0 columns" in text_output
+    assert "Columns: (none)" in text_output
+    assert "No columns in dataset" in html_output

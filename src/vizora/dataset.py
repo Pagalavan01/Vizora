@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import html
 import json
 import math
 import warnings
@@ -331,6 +332,73 @@ class DatasetProfile:
             focus=focus,
             max_columns=max_columns,
             max_categories=max_categories,
+        )
+
+    def _format_text_overview(self) -> str:
+        """Return a concise, human-readable overview of the loaded dataset."""
+        dims = self.dimensions
+        qual = self.quality
+        lines = [
+            f"Dataset loaded ({dims.rows} rows x {dims.columns} columns)",
+            f"Total missing values: {qual.total_missing} | Duplicate rows: {qual.duplicate_rows}",
+        ]
+        if dims.columns == 0:
+            lines.append("Columns: (none)")
+            return "\n".join(lines)
+
+        lines.append("Columns:")
+        for col_id in self.metadata.column_ids:
+            info = self.metadata.columns[col_id]
+            lines.append(f"  - {info.column_id} ({info.dtype}): missing={info.missing_count}")
+        return "\n".join(lines)
+
+    def __str__(self) -> str:
+        return self._format_text_overview()
+
+    def __repr__(self) -> str:
+        return self._format_text_overview()
+
+    def _repr_html_(self) -> str:
+        """Return a compact, research-friendly HTML overview for Jupyter notebooks."""
+        dims = self.dimensions
+        qual = self.quality
+        rows_html: list[str] = []
+        for col_id in self.metadata.column_ids:
+            info = self.metadata.columns[col_id]
+            rows_html.append(
+                "<tr>"
+                f"<td style='padding:4px 10px;border-top:1px solid #e2e8f0;'><code>{html.escape(info.column_id)}</code></td>"
+                f"<td style='padding:4px 10px;border-top:1px solid #e2e8f0;'>{html.escape(info.dtype)}</td>"
+                f"<td style='padding:4px 10px;border-top:1px solid #e2e8f0;text-align:right;'>{info.missing_count}</td>"
+                "</tr>"
+            )
+
+        table_html = (
+            "<table style='border-collapse:collapse;width:100%;font-size:13px;margin-top:8px;'>"
+            "<thead><tr>"
+            "<th style='text-align:left;padding:4px 10px;border-bottom:1px solid #cbd5e0;'>Column</th>"
+            "<th style='text-align:left;padding:4px 10px;border-bottom:1px solid #cbd5e0;'>Type</th>"
+            "<th style='text-align:right;padding:4px 10px;border-bottom:1px solid #cbd5e0;'>Missing</th>"
+            "</tr></thead>"
+            f"<tbody>{''.join(rows_html)}</tbody>"
+            "</table>"
+            if rows_html
+            else "<div style='color:#4a5568;font-size:13px;margin-top:6px;'>No columns in dataset.</div>"
+        )
+
+        return (
+            "<div style='border:1px solid #e2e8f0;border-radius:6px;padding:10px 14px;"
+            "margin:6px 0;max-width:680px;font-family:sans-serif;'>"
+            "<div style='font-weight:600;color:#1a202c;margin-bottom:4px;'>"
+            "Dataset loaded"
+            "</div>"
+            "<div style='font-size:13px;color:#2d3748;'>"
+            f"<strong>Dimensions:</strong> {dims.rows} rows &times; {dims.columns} columns &nbsp;|&nbsp; "
+            f"<strong>Total missing:</strong> {qual.total_missing} &nbsp;|&nbsp; "
+            f"<strong>Duplicate rows:</strong> {qual.duplicate_rows}"
+            "</div>"
+            f"{table_html}"
+            "</div>"
         )
 
 

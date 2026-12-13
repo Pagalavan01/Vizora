@@ -31,3 +31,19 @@ class NetworkError(ProviderError):
 
 class ProviderResponseError(ProviderError):
     """Raised when a provider returns an empty, blocked, or unexpected response."""
+
+
+class ChartError(VizoraError):
+    """Base exception for chart specification, rendering, and export errors."""
+
+
+class ChartSpecificationError(ChartError):
+    """Raised when a chart specification is invalid, unsupported, or incompatible."""
+
+
+class ChartExecutionError(ChartError):
+    """Raised when controlled chart rendering fails."""
+
+
+class ChartExportError(ChartError):
+    """Raised when exporting a rendered chart to disk fails."""
